@@ -1,8 +1,69 @@
+
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+
 import { createClient } from '@/lib/supabase/server';
 import { SignOutButton } from '@/components/sign-out-button';
 import { OrganizationSetup } from '@/components/organization-setup';
+
+import './dashboard.css';
+
+type Job = {
+  id: string;
+  title: string;
+  location: string;
+  employment_type: string;
+  created_at: string;
+};
+
+type Organization = {
+  name?: string;
+};
+
+type JobDetails = {
+  id: string;
+  title: string;
+  location?: string;
+  employment_type?: string;
+  organizations?: Organization | null;
+};
+
+type Application = {
+  id: string;
+  status: string;
+  created_at: string;
+  cover_letter?: string | null;
+  profiles?: {
+    full_name?: string | null;
+  } | null;
+  jobs?: JobDetails | null;
+};
+
+// Normalize Supabase relationships that may return arrays.
+function normalizeApplications(data: any[]): Application[] {
+  return data.map((application) => {
+    const job = Array.isArray(application.jobs)
+      ? application.jobs[0] || null
+      : application.jobs;
+
+    const organization = Array.isArray(job?.organizations)
+      ? job.organizations[0] || null
+      : job?.organizations;
+
+    return {
+      ...application,
+      jobs: job
+        ? {
+            ...job,
+            organizations: organization,
+          }
+        : null,
+      profiles: Array.isArray(application.profiles)
+        ? application.profiles[0] || null
+        : application.profiles,
+    };
+  });
+}
 
 export default async function Dashboard() {
   const supabase = await createClient();
@@ -23,13 +84,18 @@ export default async function Dashboard() {
 
   const isOrg = profile?.role === 'organization';
 
-  let jobs: any[] = [];
-  let applications: any[] = [];
-  let organization: any = null;
+  let jobs: Job[] = [];
+  let applications: Application[] = [];
 
-  // ==========================================
+  let organization: {
+    id: string;
+    name: string;
+  } | null = null;
+
+  // ========================================
   // ORGANIZATION DASHBOARD
-  // ==========================================
+  // ========================================
+
   if (isOrg) {
     const { data: org } = await supabase
       .from('organizations')
@@ -41,13 +107,17 @@ export default async function Dashboard() {
 
     if (org) {
       // Get organization's jobs
-      const { data: jobData } = await supabase
+      const { data: jobData, error: jobError } = await supabase
         .from('jobs')
         .select('*')
         .eq('organization_id', org.id)
         .order('created_at', { ascending: false });
 
-      jobs = jobData || [];
+      if (jobError) {
+        console.error('Error fetching jobs:', jobError.message);
+      }
+
+      jobs = (jobData || []) as Job[];
 
       // Get applications submitted to organization's jobs
       if (jobs.length > 0) {
@@ -55,8 +125,7 @@ export default async function Dashboard() {
 
         const { data: applicantData, error } = await supabase
           .from('applications')
-          .select(
-            `
+          .select(`
             *,
             profiles (
               full_name
@@ -65,8 +134,7 @@ export default async function Dashboard() {
               id,
               title
             )
-          `
-          )
+          `)
           .in('job_id', jobIds)
           .order('created_at', { ascending: false });
 
@@ -74,19 +142,19 @@ export default async function Dashboard() {
           console.error('Error fetching applicants:', error.message);
         }
 
-        applications = applicantData || [];
+        applications = normalizeApplications(applicantData || []);
       }
     }
   }
 
-  // ==========================================
+  // ========================================
   // JOB SEEKER DASHBOARD
-  // ==========================================
+  // ========================================
+
   else {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('applications')
-      .select(
-        `
+      .select(`
         id,
         status,
         created_at,
@@ -100,53 +168,61 @@ export default async function Dashboard() {
             name
           )
         )
-      `
-      )
+      `)
       .eq('applicant_id', user.id)
       .order('created_at', { ascending: false });
 
-    applications = data || [];
+    if (error) {
+      console.error('Error fetching applications:', error.message);
+    }
+
+    applications = normalizeApplications(data || []);
   }
 
-  // ==========================================
+  // ========================================
   // DASHBOARD UI
-  // ==========================================
+  // ========================================
+
   return (
-    <>
-      <header className="nav">
-        <div
-          className="container"
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-          }}
-        >
-          <Link href="/" className="brand">
-            <span className="brand-mark">b.</span> brightboard
+    <div className="dashboard-page">
+
+      {/* NAVIGATION */}
+      <header className="dashboard-nav">
+        <div className="dashboard-container nav-inner">
+          <Link href="/" className="dashboard-brand">
+            <span className="brand-mark">b.</span>
+            <span>brightboard</span>
           </Link>
 
-          <div className="navactions">
-            <span style={{ fontSize: 13, color: '#718077' }}>
+          <div className="nav-actions">
+            <span className="user-name">
               {profile?.full_name || user.email}
             </span>
+
             <SignOutButton />
           </div>
         </div>
       </header>
 
-      <main className="container">
-        <div className="page-head">
-          <h1>Your dashboard</h1>
-          <p>
-            {isOrg
-              ? 'Manage your open roles and meet your next great teammate.'
-              : 'Keep track of the opportunities you have applied for.'}
-          </p>
-        </div>
+      <main className="dashboard-container dashboard-content">
+
+        {/* PAGE HEADER */}
+        <section className="page-heading">
+          <div>
+            <span className="eyebrow">WORKSPACE</span>
+
+            <h1>Your dashboard</h1>
+
+            <p>
+              {isOrg
+                ? 'Manage your open roles and meet your next great teammate.'
+                : 'Keep track of the opportunities you have applied for.'}
+            </p>
+          </div>
+        </section>
 
         {/* ==================================
-            ORGANIZATION VIEW
+            ORGANIZATION DASHBOARD
         ================================== */}
 
         {isOrg ? (
@@ -154,102 +230,105 @@ export default async function Dashboard() {
             <OrganizationSetup ownerId={user.id} />
           ) : (
             <>
-              {/* Job Listings */}
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  marginBottom: 18,
-                }}
-              >
-                <h2 style={{ font: '700 19px Manrope' }}>Your job listings</h2>
+              {/* JOB LISTINGS */}
+              <section className="dashboard-section">
 
-                <Link href="/dashboard/jobs/new" className="btn btn-primary">
-                  + Post a job
-                </Link>
-              </div>
-
-              <div className="job-list">
-                {jobs.length ? (
-                  jobs.map((job) => (
-                    <div className="job-card" key={job.id}>
-                      <div className="job-main">
-                        <h3>{job.title}</h3>
-
-                        <div className="company">
-                          {job.location} · {job.employment_type}
-                        </div>
-                      </div>
-
-                      <div className="dashboard-actions">
-                        <Link
-                          className="btn btn-soft btn-small"
-                          href={`/dashboard/jobs/${job.id}/edit`}
-                        >
-                          Edit
-                        </Link>
-                      </div>
-                    </div>
-                  ))
-                ) : (
-                  <div className="empty">
-                    <h3>Your first listing starts here</h3>
-                    <p>Post a role and invite great people to apply.</p>
+                <div className="section-heading">
+                  <div>
+                    <h2>Your job listings</h2>
+                    <p>
+                      Manage the opportunities your organization offers.
+                    </p>
                   </div>
-                )}
-              </div>
 
-              {/* ==================================
-                  NEW: APPLICANT REVIEW SECTION
-              ================================== */}
+                  <Link
+                    href="/dashboard/jobs/new"
+                    className="btn btn-primary"
+                  >
+                    + Post a job
+                  </Link>
+                </div>
 
-              <div style={{ marginTop: 48 }}>
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    marginBottom: 18,
-                  }}
-                >
-                  <h2 style={{ font: '700 19px Manrope' }}>
-                    Job applicants ({applications.length})
-                  </h2>
+                <div className="job-list">
+                  {jobs.length > 0 ? (
+                    jobs.map((job) => (
+                      <article className="job-card" key={job.id}>
+                        <div className="job-main">
+                          <h3>{job.title}</h3>
+
+                          <p className="company">
+                            {job.location} · {job.employment_type}
+                          </p>
+                        </div>
+
+                        <div className="dashboard-actions">
+                          <Link
+                            href={`/dashboard/jobs/${job.id}/edit`}
+                            className="btn btn-soft btn-small"
+                          >
+                            Edit listing
+                          </Link>
+                        </div>
+                      </article>
+                    ))
+                  ) : (
+                    <div className="empty">
+                      <div className="empty-icon">✦</div>
+
+                      <h3>Your first listing starts here</h3>
+
+                      <p>
+                        Post a role and invite great people to apply.
+                      </p>
+
+                      <Link
+                        href="/dashboard/jobs/new"
+                        className="btn btn-primary"
+                      >
+                        Create your first job
+                      </Link>
+                    </div>
+                  )}
+                </div>
+              </section>
+
+              {/* APPLICANTS */}
+              <section className="dashboard-section">
+
+                <div className="section-heading">
+                  <div>
+                    <h2>Job applicants</h2>
+
+                    <p>
+                      Review applications submitted to your job listings.
+                    </p>
+                  </div>
+
+                  <span className="count-badge">
+                    {applications.length} applicants
+                  </span>
                 </div>
 
                 {applications.length > 0 ? (
                   <div className="job-list">
-                    {applications.map((application: any) => (
-                      <div
-                        className="job-card"
+
+                    {applications.map((application) => (
+                      <article
+                        className="applicant-card"
                         key={application.id}
-                        style={{
-                          alignItems: 'flex-start',
-                          flexDirection: 'column',
-                          gap: 16,
-                        }}
                       >
-                        {/* Applicant Information */}
-                        <div
-                          style={{
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            alignItems: 'flex-start',
-                            width: '100%',
-                            flexWrap: 'wrap',
-                            gap: 12,
-                          }}
-                        >
+
+                        {/* APPLICANT INFORMATION */}
+                        <div className="applicant-header">
                           <div className="job-main">
                             <h3>
                               {application.profiles?.full_name || 'Applicant'}
                             </h3>
 
-                            <div className="company">
+                            <p className="company">
                               Applied for:{' '}
                               {application.jobs?.title || 'Job listing'}
-                            </div>
+                            </p>
 
                             <div className="job-tags">
                               <span className="tag">
@@ -259,115 +338,102 @@ export default async function Dashboard() {
                                 ).toLocaleDateString()}
                               </span>
 
-                              <span className="tag">
-                                Status: {application.status}
+                              <span className="tag status-tag">
+                                {application.status}
                               </span>
                             </div>
                           </div>
                         </div>
 
-                        {/* Cover Letter */}
-                        <div
-                          style={{
-                            width: '100%',
-                            padding: 18,
-                            background: '#f8faf9',
-                            borderRadius: 10,
-                            border: '1px solid #e5ebe7',
-                          }}
-                        >
-                          <h4
-                            style={{
-                              fontSize: 14,
-                              fontWeight: 700,
-                              marginBottom: 10,
-                            }}
-                          >
-                            Cover Letter
-                          </h4>
+                        {/* COVER LETTER */}
+                        <div className="cover-letter">
+                          <h4>Cover letter</h4>
 
-                          <p
-                            style={{
-                              fontSize: 14,
-                              lineHeight: 1.7,
-                              color: '#526158',
-                              whiteSpace: 'pre-wrap',
-                              overflowWrap: 'anywhere',
-                            }}
-                          >
+                          <p>
                             {application.cover_letter?.trim() ||
                               'No cover letter was provided.'}
                           </p>
                         </div>
 
-                        {/* Applicant Actions */}
-                        <div
-                          style={{
-                            display: 'flex',
-                            justifyContent: 'flex-end',
-                            width: '100%',
-                          }}
-                        >
-                          <Link
-                            href={`/dashboard/jobs/${application.jobs?.id}/edit`}
-                            className="btn btn-soft btn-small"
-                          >
-                            View job
-                          </Link>
+                        {/* APPLICANT ACTIONS */}
+                        <div className="applicant-actions">
+                          {application.jobs?.id && (
+                            <Link
+                              href={`/dashboard/jobs/${application.jobs.id}/edit`}
+                              className="btn btn-soft btn-small"
+                            >
+                              View job
+                            </Link>
+                          )}
                         </div>
-                      </div>
+
+                      </article>
                     ))}
+
                   </div>
                 ) : (
                   <div className="empty">
+                    <div className="empty-icon">✉</div>
+
                     <h3>No applicants yet</h3>
+
                     <p>
                       When candidates apply for your jobs, their applications
                       and cover letters will appear here.
                     </p>
                   </div>
                 )}
-              </div>
+              </section>
             </>
           )
         ) : (
+
           /* ==================================
-              JOB SEEKER VIEW
+              JOB SEEKER DASHBOARD
           ================================== */
 
-          <>
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                marginBottom: 18,
-              }}
-            >
-              <h2 style={{ font: '700 19px Manrope' }}>My applications</h2>
+          <section className="dashboard-section">
+
+            <div className="section-heading">
+              <div>
+                <h2>My applications</h2>
+
+                <p>
+                  Track the progress of your job applications.
+                </p>
+              </div>
 
               <Link href="/" className="btn btn-primary">
                 Find jobs
               </Link>
             </div>
 
-            {applications.length ? (
+            {applications.length > 0 ? (
               <div className="job-list">
-                {applications.map((application: any) => (
-                  <div className="job-card" key={application.id}>
-                    <div className="job-main">
-                      <h3>{application.jobs?.title || 'Job listing'}</h3>
 
-                      <div className="company">
+                {applications.map((application) => (
+                  <article className="job-card" key={application.id}>
+
+                    <div className="job-main">
+                      <h3>
+                        {application.jobs?.title || 'Job listing'}
+                      </h3>
+
+                      <p className="company">
                         {application.jobs?.organizations?.name ||
-                          'Organization'}{' '}
-                        · {application.jobs?.location || ''}
-                      </div>
+                          'Organization'}
+
+                        {application.jobs?.location
+                          ? ` · ${application.jobs.location}`
+                          : ''}
+                      </p>
 
                       <div className="job-tags">
-                        <span className="tag">
-                          {application.jobs?.employment_type}
-                        </span>
+                        {application.jobs?.employment_type && (
+                          <span className="tag">
+                            {application.jobs.employment_type}
+                          </span>
+                        )}
 
                         <span className="tag">
                           Applied{' '}
@@ -378,40 +444,48 @@ export default async function Dashboard() {
                       </div>
                     </div>
 
-                    <div className="job-side">
-                      <span className="tag">{application.status}</span>
+                   <div className="job-side dashboard-job-side">
+                      <span className="tag status-tag">
+                        {application.status}
+                      </span>
 
-                      <Link
-                        className="btn btn-soft btn-small"
-                        href={`/jobs/${application.jobs?.id}`}
-                      >
-                        View job
-                      </Link>
+                      {application.jobs?.id && (
+                        <Link
+                          href={`/jobs/${application.jobs.id}`}
+                          className="btn btn-soft btn-small"
+                        >
+                          View job
+                        </Link>
+                      )}
                     </div>
-                  </div>
+
+                  </article>
                 ))}
+
               </div>
             ) : (
               <div className="empty">
+                <div className="empty-icon">✦</div>
+
                 <h3>No applications yet</h3>
 
                 <p>
-                  You haven't applied to any jobs. Explore open roles and submit
-                  your first application.
+                  You haven't applied to any jobs. Explore open roles and
+                  submit your first application.
                 </p>
 
                 <Link
                   href="/"
                   className="btn btn-primary"
-                  style={{ marginTop: 12 }}
                 >
                   Explore jobs
                 </Link>
               </div>
             )}
-          </>
+          </section>
         )}
+
       </main>
-    </>
+    </div>
   );
 }

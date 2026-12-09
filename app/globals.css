@@ -527,6 +527,9 @@ textarea {
   .nav {
     height: 68px;
   }
+  .nav .navactions .btn-outline {
+  display: none;
+}
   .navlinks {
     display: none;
   }
@@ -563,9 +566,9 @@ textarea {
   .job-card {
     padding: 16px;
   }
-  .job-side {
-    display: none;
-  }
+  .jobs-layout .job-side {
+  display: none;
+}
   .cta {
     padding: 30px 24px;
     align-items: flex-start;

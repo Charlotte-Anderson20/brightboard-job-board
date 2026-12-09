@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { buildJobFilters } from '@/lib/jobs/search';
 import {
   Search,
   MapPin,
@@ -33,39 +34,37 @@ export default async function Home({
   const supabase = await createClient();
 
   // Sanitize search input before using it in PostgREST filters.
-  const searchTerm = sanitizeSearchQuery(params.q || '');
+ // Build validated search filters.
+const {
+  searchTerm,
+  employmentType,
+  location,
+} = buildJobFilters(params);
 
-  // Build jobs query.
-  let query = supabase
-    .from('jobs')
-    .select('*, organizations(name, logo_url)')
-    .eq('is_active', true)
-    .order('created_at', { ascending: false })
-    .limit(30);
+// Build jobs query.
+let query = supabase
+  .from('jobs')
+  .select('*, organizations(name, logo_url)')
+  .eq('is_active', true)
+  .order('created_at', { ascending: false })
+  .limit(30);
 
-  // Search by job title or description.
-  if (searchTerm) {
-    query = query.or(
-      `title.ilike.%${searchTerm}%,description.ilike.%${searchTerm}%`
-    );
-  }
+// Search by job title or description.
+if (searchTerm) {
+  query = query.or(
+    `title.ilike.%${searchTerm}%,description.ilike.%${searchTerm}%`
+  );
+}
 
-  // Filter by employment type.
-  const allowedTypes = ['Full-time', 'Part-time', 'Contract', 'Internship'];
+// Filter by employment type.
+if (employmentType) {
+  query = query.eq('employment_type', employmentType);
+}
 
-  if (params.type && allowedTypes.includes(params.type)) {
-    query = query.eq('employment_type', params.type);
-  }
-
-  // Filter by location.
-  const location = (params.location || '')
-    .replace(/[%_\\]/g, '')
-    .trim()
-    .slice(0, 100);
-
-  if (location) {
-    query = query.ilike('location', `%${location}%`);
-  }
+// Filter by location.
+if (location) {
+  query = query.ilike('location', `%${location}%`);
+}
 
   // Fetch jobs.
   const { data, error } = await query;
