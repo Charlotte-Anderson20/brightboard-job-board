@@ -197,36 +197,36 @@ The project follows the Next.js App Router directory structure.
 brightboard-job-board/
 │
 ├── app/
-│   ├── dashboard/
-│   │   └── page.tsx
-│   │
-│   ├── jobs/
-│   │   └── [id]/
-│   │       └── page.tsx
-│   │
-│   ├── login/
-│   │   └── page.tsx
-│   │
-│   ├── signup/
-│   │   └── page.tsx
-│   │
-│   ├── globals.css
-│   ├── layout.tsx
-│   └── page.tsx
+│ ├── dashboard/
+│ │ └── page.tsx
+│ │
+│ ├── jobs/
+│ │ └── [id]/
+│ │ └── page.tsx
+│ │
+│ ├── login/
+│ │ └── page.tsx
+│ │
+│ ├── signup/
+│ │ └── page.tsx
+│ │
+│ ├── globals.css
+│ ├── layout.tsx
+│ └── page.tsx
 │
 ├── components/
-│   ├── search-jobs.tsx
-│   └── ...
+│ ├── search-jobs.tsx
+│ └── ...
 │
 ├── lib/
-│   ├── supabase/
-│   │   ├── client.ts
-│   │   └── server.ts
-│   │
-│   └── types.ts
+│ ├── supabase/
+│ │ ├── client.ts
+│ │ └── server.ts
+│ │
+│ └── types.ts
 │
 ├── supabase/
-│   └── schema.sql
+│ └── schema.sql
 │
 ├── middleware.ts
 ├── next.config.ts

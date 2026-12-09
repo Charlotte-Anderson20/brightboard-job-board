@@ -1,28 +1,27 @@
+'use client';
 
-"use client";
-
-import { Suspense, useState } from "react";
-import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
+import { Suspense, useState } from 'react';
+import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { createClient } from '@/lib/supabase/client';
 
 function SignupForm() {
   const params = useSearchParams();
   const router = useRouter();
 
   const [role, setRole] = useState(
-    params.get("role") === "organization" ? "organization" : "candidate"
+    params.get('role') === 'organization' ? 'organization' : 'candidate'
   );
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setError("");
-    setMessage("");
+    setError('');
+    setMessage('');
 
     const supabase = createClient();
 
@@ -43,11 +42,9 @@ function SignupForm() {
     }
 
     if (data.session) {
-      router.push(params.get("next") || "/dashboard");
+      router.push(params.get('next') || '/dashboard');
     } else {
-      setMessage(
-        "Check your email to confirm your account, then sign in."
-      );
+      setMessage('Check your email to confirm your account, then sign in.');
     }
   }
 
@@ -75,7 +72,7 @@ function SignupForm() {
           {error && (
             <div
               className="form-message"
-              style={{ background: "#fff0ef", color: "#a33" }}
+              style={{ background: '#fff0ef', color: '#a33' }}
             >
               {error}
             </div>
@@ -86,14 +83,9 @@ function SignupForm() {
           <form onSubmit={submit}>
             <div className="field">
               <label>I’m here as</label>
-              <select
-                value={role}
-                onChange={(e) => setRole(e.target.value)}
-              >
+              <select value={role} onChange={(e) => setRole(e.target.value)}>
                 <option value="candidate">Looking for a job</option>
-                <option value="organization">
-                  Hiring for my organization
-                </option>
+                <option value="organization">Hiring for my organization</option>
               </select>
             </div>
 
@@ -135,8 +127,8 @@ function SignupForm() {
             </button>
           </form>
 
-          <p style={{ textAlign: "center", marginTop: 22 }}>
-            Already have an account?{" "}
+          <p style={{ textAlign: 'center', marginTop: 22 }}>
+            Already have an account?{' '}
             <Link className="muted-link" href="/login">
               Sign in
             </Link>

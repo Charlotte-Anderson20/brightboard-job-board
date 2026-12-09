@@ -1,15 +1,14 @@
+'use client';
 
-"use client";
-
-import Link from "next/link";
-import { Suspense, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
+import Link from 'next/link';
+import { Suspense, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { createClient } from '@/lib/supabase/client';
 
 function LoginForm() {
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
   const router = useRouter();
@@ -19,7 +18,7 @@ function LoginForm() {
     e.preventDefault();
 
     setBusy(true);
-    setError("");
+    setError('');
 
     try {
       const { error } = await createClient().auth.signInWithPassword({
@@ -30,10 +29,10 @@ function LoginForm() {
       if (error) {
         setError(error.message);
       } else {
-        router.push(params.get("next") || "/dashboard");
+        router.push(params.get('next') || '/dashboard');
       }
     } catch {
-      setError("Something went wrong. Please try again.");
+      setError('Something went wrong. Please try again.');
     } finally {
       setBusy(false);
     }
@@ -47,7 +46,7 @@ function LoginForm() {
       {error && (
         <div
           className="form-message"
-          style={{ background: "#fff0ef", color: "#a33" }}
+          style={{ background: '#fff0ef', color: '#a33' }}
         >
           {error}
         </div>
@@ -76,17 +75,13 @@ function LoginForm() {
           />
         </div>
 
-        <button
-          type="submit"
-          className="btn btn-primary full"
-          disabled={busy}
-        >
-          {busy ? "Signing in…" : "Sign in"}
+        <button type="submit" className="btn btn-primary full" disabled={busy}>
+          {busy ? 'Signing in…' : 'Sign in'}
         </button>
       </form>
 
-      <p style={{ textAlign: "center", marginTop: 22 }}>
-        New to Brightboard?{" "}
+      <p style={{ textAlign: 'center', marginTop: 22 }}>
+        New to Brightboard?{' '}
         <Link className="muted-link" href="/signup">
           Create an account
         </Link>
