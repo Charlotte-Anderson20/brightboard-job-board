@@ -1,3 +1,4 @@
+
 import Link from 'next/link';
 import { buildJobFilters } from '@/lib/jobs/search';
 import {
@@ -12,15 +13,6 @@ import { createClient } from '@/lib/supabase/server';
 import { Job } from '@/lib/types';
 import { SearchJobs } from '@/components/search-jobs';
 
-// Escape characters that have special meaning in PostgREST filter expressions.
-function sanitizeSearchQuery(value: string): string {
-  return value
-    .replace(/[,%()"'\\]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 100);
-}
-
 export default async function Home({
   searchParams,
 }: {
@@ -33,38 +25,34 @@ export default async function Home({
   const params = await searchParams;
   const supabase = await createClient();
 
-  // Sanitize search input before using it in PostgREST filters.
- // Build validated search filters.
-const {
-  searchTerm,
-  employmentType,
-  location,
-} = buildJobFilters(params);
+  // Build validated search filters.
+  const { searchTerm, employmentType, location } =
+    buildJobFilters(params);
 
-// Build jobs query.
-let query = supabase
-  .from('jobs')
-  .select('*, organizations(name, logo_url)')
-  .eq('is_active', true)
-  .order('created_at', { ascending: false })
-  .limit(30);
+  // Build jobs query.
+  let query = supabase
+    .from('jobs')
+    .select('*, organizations(name, logo_url)')
+    .eq('is_active', true)
+    .order('created_at', { ascending: false })
+    .limit(30);
 
-// Search by job title or description.
-if (searchTerm) {
-  query = query.or(
-    `title.ilike.%${searchTerm}%,description.ilike.%${searchTerm}%`
-  );
-}
+  // Search by job title or description.
+  if (searchTerm) {
+    query = query.or(
+      `title.ilike.%${searchTerm}%,description.ilike.%${searchTerm}%`
+    );
+  }
 
-// Filter by employment type.
-if (employmentType) {
-  query = query.eq('employment_type', employmentType);
-}
+  // Filter by employment type.
+  if (employmentType) {
+    query = query.eq('employment_type', employmentType);
+  }
 
-// Filter by location.
-if (location) {
-  query = query.ilike('location', `%${location}%`);
-}
+  // Filter by location.
+  if (location) {
+    query = query.ilike('location', `%${location}%`);
+  }
 
   // Fetch jobs.
   const { data, error } = await query;
@@ -173,7 +161,9 @@ if (location) {
 
               <form action="/" method="get">
                 {/* Preserve search keyword when filtering */}
-                {params.q && <input type="hidden" name="q" value={params.q} />}
+                {params.q && (
+                  <input type="hidden" name="q" value={params.q} />
+                )}
 
                 <div className="filter-group">
                   <h4>Employment type</h4>
@@ -307,7 +297,9 @@ function JobCard({ job }: { job: Job }) {
           })}
         </div>
 
-        <div className="salary">{job.salary_range || 'Competitive'}</div>
+        <div className="salary">
+          {job.salary_range || 'Competitive'}
+        </div>
       </div>
     </Link>
   );
