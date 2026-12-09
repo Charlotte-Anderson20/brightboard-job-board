@@ -2,6 +2,8 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 
+import { ApplicationStatusSelect } from '@/components/application-status-select';
+
 import { createClient } from '@/lib/supabase/server';
 import { SignOutButton } from '@/components/sign-out-button';
 import { OrganizationSetup } from '@/components/organization-setup';
@@ -338,9 +340,12 @@ export default async function Dashboard() {
                                 ).toLocaleDateString()}
                               </span>
 
-                              <span className="tag status-tag">
-                                {application.status}
-                              </span>
+                              
+                            <ApplicationStatusSelect
+                              applicationId={application.id}
+                              initialStatus={application.status}
+                            />
+
                             </div>
                           </div>
                         </div>

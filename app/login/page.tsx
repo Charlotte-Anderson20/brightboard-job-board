@@ -29,8 +29,15 @@ function LoginForm() {
       if (error) {
         setError(error.message);
       } else {
-        router.push(params.get('next') || '/dashboard');
-      }
+  const rawNext = params.get('next');
+
+  const safeNext =
+    rawNext && rawNext.startsWith('/') && !rawNext.startsWith('//')
+      ? rawNext
+      : '/dashboard';
+
+  router.push(safeNext);
+}
     } catch {
       setError('Something went wrong. Please try again.');
     } finally {
