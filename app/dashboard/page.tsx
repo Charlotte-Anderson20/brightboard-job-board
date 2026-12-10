@@ -10,6 +10,7 @@ import { OrganizationSetup } from '@/components/organization-setup';
 
 import './dashboard.css';
 
+
 type Job = {
   id: string;
   title: string;
@@ -30,42 +31,64 @@ type JobDetails = {
   organizations?: Organization | null;
 };
 
+type ProfileDetails = {
+  full_name?: string | null;
+};
+
 type Application = {
   id: string;
   status: string;
   created_at: string;
   cover_letter?: string | null;
-  profiles?: {
-    full_name?: string | null;
-  } | null;
+  profiles?: ProfileDetails | null;
   jobs?: JobDetails | null;
 };
 
-// Normalize Supabase relationships that may return arrays.
-function normalizeApplications(data: any[]): Application[] {
+// Supabase relationships may be returned as objects or arrays.
+type Relationship<T> = T | T[] | null;
+
+type ApplicationQueryRow = {
+  id: string;
+  status: string;
+  created_at: string;
+  cover_letter?: string | null;
+  profiles?: Relationship<ProfileDetails>;
+  jobs?: Relationship<JobDetails>;
+};
+
+// Normalize Supabase relationship results without using any.
+function normalizeApplications(
+  data: ApplicationQueryRow[]
+): Application[] {
   return data.map((application) => {
     const job = Array.isArray(application.jobs)
-      ? application.jobs[0] || null
-      : application.jobs;
+      ? application.jobs[0] ?? null
+      : application.jobs ?? null;
 
     const organization = Array.isArray(job?.organizations)
-      ? job.organizations[0] || null
-      : job?.organizations;
+      ? job.organizations[0] ?? null
+      : job?.organizations ?? null;
+
+    const profile = Array.isArray(application.profiles)
+      ? application.profiles[0] ?? null
+      : application.profiles ?? null;
 
     return {
-      ...application,
+      id: application.id,
+      status: application.status,
+      created_at: application.created_at,
+      cover_letter: application.cover_letter,
+      profiles: profile,
       jobs: job
         ? {
             ...job,
             organizations: organization,
           }
         : null,
-      profiles: Array.isArray(application.profiles)
-        ? application.profiles[0] || null
-        : application.profiles,
     };
   });
 }
+
 
 export default async function Dashboard() {
   const supabase = await createClient();
@@ -144,7 +167,9 @@ export default async function Dashboard() {
           console.error('Error fetching applicants:', error.message);
         }
 
-        applications = normalizeApplications(applicantData || []);
+        applications = normalizeApplications(
+  (applicantData ?? []) as ApplicationQueryRow[]
+);
       }
     }
   }
@@ -178,7 +203,9 @@ export default async function Dashboard() {
       console.error('Error fetching applications:', error.message);
     }
 
-    applications = normalizeApplications(data || []);
+    applications = normalizeApplications(
+  (data ?? []) as ApplicationQueryRow[]
+);
   }
 
   // ========================================

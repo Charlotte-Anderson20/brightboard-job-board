@@ -2,16 +2,22 @@
 import Link from 'next/link';
 import { buildJobFilters } from '@/lib/jobs/search';
 import {
-  Search,
-  MapPin,
-  BriefcaseBusiness,
   ArrowUpRight,
   Sparkles,
-  Clock3,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
 import { Job } from '@/lib/types';
 import { SearchJobs } from '@/components/search-jobs';
+
+// Remove characters that can interfere with PostgREST filter syntax.
+function sanitizeSearchTerm(value: string): string {
+  return value
+    .replace(/[,%()]/g, ' ')
+    .replace(/[.*]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 100);
+}
 
 export default async function Home({
   searchParams,
@@ -29,6 +35,9 @@ export default async function Home({
   const { searchTerm, employmentType, location } =
     buildJobFilters(params);
 
+  // Sanitize user search input.
+  const safeSearchTerm = sanitizeSearchTerm(searchTerm || '');
+
   // Build jobs query.
   let query = supabase
     .from('jobs')
@@ -37,10 +46,10 @@ export default async function Home({
     .order('created_at', { ascending: false })
     .limit(30);
 
-  // Search by job title or description.
-  if (searchTerm) {
+  // Search by job title or description safely.
+  if (safeSearchTerm) {
     query = query.or(
-      `title.ilike.%${searchTerm}%,description.ilike.%${searchTerm}%`
+      `title.ilike.%${safeSearchTerm}%,description.ilike.%${safeSearchTerm}%`
     );
   }
 
@@ -51,7 +60,10 @@ export default async function Home({
 
   // Filter by location.
   if (location) {
-    query = query.ilike('location', `%${location}%`);
+    query = query.ilike(
+      'location',
+      `%${location.replace(/[%_\\]/g, '')}%`
+    );
   }
 
   // Fetch jobs.
@@ -160,7 +172,6 @@ export default async function Home({
               <div className="filter-title">Refine your search</div>
 
               <form action="/" method="get">
-                {/* Preserve search keyword when filtering */}
                 {params.q && (
                   <input type="hidden" name="q" value={params.q} />
                 )}
@@ -282,9 +293,7 @@ function JobCard({ job }: { job: Job }) {
 
         <div className="job-tags">
           <span className="tag">{job.location}</span>
-
           <span className="tag">{job.employment_type}</span>
-
           {job.is_remote && <span className="tag">Remote</span>}
         </div>
       </div>

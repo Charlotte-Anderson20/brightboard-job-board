@@ -12,11 +12,11 @@ export async function GET(request: Request) {
     const { error } = await supabase.auth.exchangeCodeForSession(code);
 
     if (!error) {
-      await supabase.auth.signOut();
-
-      return NextResponse.redirect(`${origin}/login?confirmed=true`);
+      return NextResponse.redirect(`${origin}/dashboard`);
     }
   }
 
-  return NextResponse.redirect(`${origin}/login?error=confirmation_failed`);
+  return NextResponse.redirect(
+    `${origin}/login?error=confirmation_failed`
+  );
 }
