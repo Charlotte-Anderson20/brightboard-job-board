@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/client";
+import type { JobRow } from "@/lib/types";
 
 // Allowed employment types
 const employmentTypes = [
@@ -48,7 +49,7 @@ const jobSchema = z.object({
 
 type JobFormProps = {
   organizationId: string | null;
-  job?: any;
+  job?: JobRow | null;
 };
 
 export function JobForm({ organizationId, job }: JobFormProps) {
@@ -90,7 +91,9 @@ export function JobForm({ organizationId, job }: JobFormProps) {
     });
 
     if (!validation.success) {
-      setError(validation.error.issues[0]?.message || "Please check your input.");
+      setError(
+        validation.error.issues[0]?.message || "Please check your input."
+      );
       return;
     }
 
@@ -122,6 +125,7 @@ export function JobForm({ organizationId, job }: JobFormProps) {
 
       if (result.error) {
         console.error("Supabase job request failed:", result.error);
+
         setError(
           result.error.message ||
             "Unable to save your job. Please try again."

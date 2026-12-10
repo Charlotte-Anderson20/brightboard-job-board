@@ -9,16 +9,6 @@ import { createClient } from '@/lib/supabase/server';
 import { Job } from '@/lib/types';
 import { SearchJobs } from '@/components/search-jobs';
 
-// Remove characters that can interfere with PostgREST filter syntax.
-function sanitizeSearchTerm(value: string): string {
-  return value
-    .replace(/[,%()]/g, ' ')
-    .replace(/[.*]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 100);
-}
-
 export default async function Home({
   searchParams,
 }: {
@@ -31,12 +21,9 @@ export default async function Home({
   const params = await searchParams;
   const supabase = await createClient();
 
-  // Build validated search filters.
+  // Build validated and sanitized search filters.
   const { searchTerm, employmentType, location } =
     buildJobFilters(params);
-
-  // Sanitize user search input.
-  const safeSearchTerm = sanitizeSearchTerm(searchTerm || '');
 
   // Build jobs query.
   let query = supabase
@@ -46,10 +33,10 @@ export default async function Home({
     .order('created_at', { ascending: false })
     .limit(30);
 
-  // Search by job title or description safely.
-  if (safeSearchTerm) {
+  // Search by job title or description.
+  if (searchTerm) {
     query = query.or(
-      `title.ilike.%${safeSearchTerm}%,description.ilike.%${safeSearchTerm}%`
+      `title.ilike.%${searchTerm}%,description.ilike.%${searchTerm}%`
     );
   }
 
