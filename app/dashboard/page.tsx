@@ -1,116 +1,131 @@
-
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import type { QueryData } from '@supabase/supabase-js';
 
 import { ApplicationStatusSelect } from '@/components/application-status-select';
-
 import { createClient } from '@/lib/supabase/server';
 import { SignOutButton } from '@/components/sign-out-button';
 import { OrganizationSetup } from '@/components/organization-setup';
 
+import type { JobRow } from '@/lib/types';
+
 import './dashboard.css';
 
+// ==========================================
+// DATABASE TYPES
+// ==========================================
 
-type Job = {
-  id: string;
-  title: string;
-  location: string;
-  employment_type: string;
-  created_at: string;
-};
+type Job = Pick<
+  JobRow,
+  'id' | 'title' | 'location' | 'employment_type' | 'created_at'
+>;
 
-type Organization = {
-  name?: string;
-};
+type SupabaseClient = Awaited<ReturnType<typeof createClient>>;
 
-type JobDetails = {
-  id: string;
-  title: string;
-  location?: string;
-  employment_type?: string;
-  organizations?: Organization | null;
-};
+// ==========================================
+// ORGANIZATION APPLICANTS QUERY
+// ==========================================
 
-type ProfileDetails = {
-  full_name?: string | null;
-};
-
-type Application = {
-  id: string;
-  status: string;
-  created_at: string;
-  cover_letter?: string | null;
-  profiles?: ProfileDetails | null;
-  jobs?: JobDetails | null;
-};
-
-// Supabase relationships may be returned as objects or arrays.
-type Relationship<T> = T | T[] | null;
-
-type ApplicationQueryRow = {
-  id: string;
-  status: string;
-  created_at: string;
-  cover_letter?: string | null;
-  profiles?: Relationship<ProfileDetails>;
-  jobs?: Relationship<JobDetails>;
-};
-
-// Normalize Supabase relationship results without using any.
-function normalizeApplications(
-  data: ApplicationQueryRow[]
-): Application[] {
-  return data.map((application) => {
-    const job = Array.isArray(application.jobs)
-      ? application.jobs[0] ?? null
-      : application.jobs ?? null;
-
-    const organization = Array.isArray(job?.organizations)
-      ? job.organizations[0] ?? null
-      : job?.organizations ?? null;
-
-    const profile = Array.isArray(application.profiles)
-      ? application.profiles[0] ?? null
-      : application.profiles ?? null;
-
-    return {
-      id: application.id,
-      status: application.status,
-      created_at: application.created_at,
-      cover_letter: application.cover_letter,
-      profiles: profile,
-      jobs: job
-        ? {
-            ...job,
-            organizations: organization,
-          }
-        : null,
-    };
-  });
+function organizationApplicantsQuery(
+  supabase: SupabaseClient,
+  jobIds: string[]
+) {
+  return supabase
+    .from('applications')
+    .select(
+      `
+      *,
+      profiles (
+        full_name
+      ),
+      jobs (
+        id,
+        title
+      )
+    `
+    )
+    .in('job_id', jobIds)
+    .order('created_at', { ascending: false });
 }
 
+type OrganizationApplicant = QueryData<
+  ReturnType<typeof organizationApplicantsQuery>
+>[number];
+
+// ==========================================
+// CANDIDATE APPLICATIONS QUERY
+// ==========================================
+
+function candidateApplicationsQuery(supabase: SupabaseClient, userId: string) {
+  return supabase
+    .from('applications')
+    .select(
+      `
+      id,
+      status,
+      created_at,
+      cover_letter,
+      jobs (
+        id,
+        title,
+        location,
+        employment_type,
+        organizations (
+          name
+        )
+      )
+    `
+    )
+    .eq('applicant_id', userId)
+    .order('created_at', { ascending: false });
+}
+
+type CandidateApplication = QueryData<
+  ReturnType<typeof candidateApplicationsQuery>
+>[number];
+
+// ==========================================
+// DASHBOARD
+// ==========================================
 
 export default async function Dashboard() {
   const supabase = await createClient();
 
-  // Get authenticated user
+  // ========================================
+  // AUTHENTICATED USER
+  // ========================================
+
   const {
     data: { user },
   } = await supabase.auth.getUser();
 
   if (!user) redirect('/login');
 
-  // Get user profile
-  const { data: profile } = await supabase
+  // ========================================
+  // USER PROFILE
+  // ========================================
+
+  const { data: profile, error: profileError } = await supabase
     .from('profiles')
     .select('*')
     .eq('id', user.id)
     .single();
 
+  if (profileError) {
+    console.error('Error fetching profile:', profileError.message);
+  }
+
   const isOrg = profile?.role === 'organization';
 
+  // ========================================
+  // DASHBOARD DATA
+  // ========================================
+
   let jobs: Job[] = [];
-  let applications: Application[] = [];
+
+  let applicantApplications: OrganizationApplicant[] = [];
+
+  let candidateApplications: CandidateApplication[] = [];
 
   let organization: {
     id: string;
@@ -122,11 +137,16 @@ export default async function Dashboard() {
   // ========================================
 
   if (isOrg) {
-    const { data: org } = await supabase
+    // Get organization
+    const { data: org, error: orgError } = await supabase
       .from('organizations')
       .select('id, name')
       .eq('owner_id', user.id)
       .maybeSingle();
+
+    if (orgError) {
+      console.error('Error fetching organization:', orgError.message);
+    }
 
     organization = org;
 
@@ -142,34 +162,21 @@ export default async function Dashboard() {
         console.error('Error fetching jobs:', jobError.message);
       }
 
-      jobs = (jobData || []) as Job[];
+      jobs = jobData ?? [];
 
       // Get applications submitted to organization's jobs
       if (jobs.length > 0) {
         const jobIds = jobs.map((job) => job.id);
 
-        const { data: applicantData, error } = await supabase
-          .from('applications')
-          .select(`
-            *,
-            profiles (
-              full_name
-            ),
-            jobs (
-              id,
-              title
-            )
-          `)
-          .in('job_id', jobIds)
-          .order('created_at', { ascending: false });
+        const applicantQuery = organizationApplicantsQuery(supabase, jobIds);
+
+        const { data: applicantData, error } = await applicantQuery;
 
         if (error) {
           console.error('Error fetching applicants:', error.message);
         }
 
-        applications = normalizeApplications(
-  (applicantData ?? []) as ApplicationQueryRow[]
-);
+        applicantApplications = applicantData ?? [];
       }
     }
   }
@@ -177,35 +184,16 @@ export default async function Dashboard() {
   // ========================================
   // JOB SEEKER DASHBOARD
   // ========================================
-
   else {
-    const { data, error } = await supabase
-      .from('applications')
-      .select(`
-        id,
-        status,
-        created_at,
-        cover_letter,
-        jobs (
-          id,
-          title,
-          location,
-          employment_type,
-          organizations (
-            name
-          )
-        )
-      `)
-      .eq('applicant_id', user.id)
-      .order('created_at', { ascending: false });
+    const applicationsQuery = candidateApplicationsQuery(supabase, user.id);
+
+    const { data, error } = await applicationsQuery;
 
     if (error) {
       console.error('Error fetching applications:', error.message);
     }
 
-    applications = normalizeApplications(
-  (data ?? []) as ApplicationQueryRow[]
-);
+    candidateApplications = data ?? [];
   }
 
   // ========================================
@@ -214,8 +202,8 @@ export default async function Dashboard() {
 
   return (
     <div className="dashboard-page">
-
       {/* NAVIGATION */}
+
       <header className="dashboard-nav">
         <div className="dashboard-container nav-inner">
           <Link href="/" className="dashboard-brand">
@@ -234,8 +222,8 @@ export default async function Dashboard() {
       </header>
 
       <main className="dashboard-container dashboard-content">
-
         {/* PAGE HEADER */}
+
         <section className="page-heading">
           <div>
             <span className="eyebrow">WORKSPACE</span>
@@ -260,20 +248,16 @@ export default async function Dashboard() {
           ) : (
             <>
               {/* JOB LISTINGS */}
-              <section className="dashboard-section">
 
+              <section className="dashboard-section">
                 <div className="section-heading">
                   <div>
                     <h2>Your job listings</h2>
-                    <p>
-                      Manage the opportunities your organization offers.
-                    </p>
+
+                    <p>Manage the opportunities your organization offers.</p>
                   </div>
 
-                  <Link
-                    href="/dashboard/jobs/new"
-                    className="btn btn-primary"
-                  >
+                  <Link href="/dashboard/jobs/new" className="btn btn-primary">
                     + Post a job
                   </Link>
                 </div>
@@ -306,9 +290,7 @@ export default async function Dashboard() {
 
                       <h3>Your first listing starts here</h3>
 
-                      <p>
-                        Post a role and invite great people to apply.
-                      </p>
+                      <p>Post a role and invite great people to apply.</p>
 
                       <Link
                         href="/dashboard/jobs/new"
@@ -322,32 +304,26 @@ export default async function Dashboard() {
               </section>
 
               {/* APPLICANTS */}
-              <section className="dashboard-section">
 
+              <section className="dashboard-section">
                 <div className="section-heading">
                   <div>
                     <h2>Job applicants</h2>
 
-                    <p>
-                      Review applications submitted to your job listings.
-                    </p>
+                    <p>Review applications submitted to your job listings.</p>
                   </div>
 
                   <span className="count-badge">
-                    {applications.length} applicants
+                    {applicantApplications.length} applicants
                   </span>
                 </div>
 
-                {applications.length > 0 ? (
+                {applicantApplications.length > 0 ? (
                   <div className="job-list">
-
-                    {applications.map((application) => (
-                      <article
-                        className="applicant-card"
-                        key={application.id}
-                      >
-
+                    {applicantApplications.map((application) => (
+                      <article className="applicant-card" key={application.id}>
                         {/* APPLICANT INFORMATION */}
+
                         <div className="applicant-header">
                           <div className="job-main">
                             <h3>
@@ -367,17 +343,16 @@ export default async function Dashboard() {
                                 ).toLocaleDateString()}
                               </span>
 
-                              
-                            <ApplicationStatusSelect
-                              applicationId={application.id}
-                              initialStatus={application.status}
-                            />
-
+                              <ApplicationStatusSelect
+                                applicationId={application.id}
+                                initialStatus={application.status}
+                              />
                             </div>
                           </div>
                         </div>
 
                         {/* COVER LETTER */}
+
                         <div className="cover-letter">
                           <h4>Cover letter</h4>
 
@@ -388,6 +363,7 @@ export default async function Dashboard() {
                         </div>
 
                         {/* APPLICANT ACTIONS */}
+
                         <div className="applicant-actions">
                           {application.jobs?.id && (
                             <Link
@@ -398,10 +374,8 @@ export default async function Dashboard() {
                             </Link>
                           )}
                         </div>
-
                       </article>
                     ))}
-
                   </div>
                 ) : (
                   <div className="empty">
@@ -419,20 +393,16 @@ export default async function Dashboard() {
             </>
           )
         ) : (
-
           /* ==================================
               JOB SEEKER DASHBOARD
           ================================== */
 
           <section className="dashboard-section">
-
             <div className="section-heading">
               <div>
                 <h2>My applications</h2>
 
-                <p>
-                  Track the progress of your job applications.
-                </p>
+                <p>Track the progress of your job applications.</p>
               </div>
 
               <Link href="/" className="btn btn-primary">
@@ -440,60 +410,57 @@ export default async function Dashboard() {
               </Link>
             </div>
 
-            {applications.length > 0 ? (
+            {candidateApplications.length > 0 ? (
               <div className="job-list">
+                {candidateApplications.map((application) => {
+                  // Get the related job
+                  const job = application.jobs?.[0] ?? null;
 
-                {applications.map((application) => (
-                  <article className="job-card" key={application.id}>
+                  // Get the related organization
+                  const organization = job?.organizations?.[0] ?? null;
 
-                    <div className="job-main">
-                      <h3>
-                        {application.jobs?.title || 'Job listing'}
-                      </h3>
+                  return (
+                    <article className="job-card" key={application.id}>
+                      <div className="job-main">
+                        <h3>{job?.title || 'Job listing'}</h3>
 
-                      <p className="company">
-                        {application.jobs?.organizations?.name ||
-                          'Organization'}
+                        <p className="company">
+                          {organization?.name || 'Organization'}
 
-                        {application.jobs?.location
-                          ? ` · ${application.jobs.location}`
-                          : ''}
-                      </p>
+                          {job?.location ? ` · ${job.location}` : ''}
+                        </p>
 
-                      <div className="job-tags">
-                        {application.jobs?.employment_type && (
+                        <div className="job-tags">
+                          {job?.employment_type && (
+                            <span className="tag">{job.employment_type}</span>
+                          )}
+
                           <span className="tag">
-                            {application.jobs.employment_type}
+                            Applied{' '}
+                            {new Date(
+                              application.created_at
+                            ).toLocaleDateString()}
                           </span>
-                        )}
-
-                        <span className="tag">
-                          Applied{' '}
-                          {new Date(
-                            application.created_at
-                          ).toLocaleDateString()}
-                        </span>
+                        </div>
                       </div>
-                    </div>
 
-                   <div className="job-side dashboard-job-side">
-                      <span className="tag status-tag">
-                        {application.status}
-                      </span>
+                      <div className="job-side dashboard-job-side">
+                        <span className="tag status-tag">
+                          {application.status}
+                        </span>
 
-                      {application.jobs?.id && (
-                        <Link
-                          href={`/jobs/${application.jobs.id}`}
-                          className="btn btn-soft btn-small"
-                        >
-                          View job
-                        </Link>
-                      )}
-                    </div>
-
-                  </article>
-                ))}
-
+                        {job?.id && (
+                          <Link
+                            href={`/jobs/${job.id}`}
+                            className="btn btn-soft btn-small"
+                          >
+                            View job
+                          </Link>
+                        )}
+                      </div>
+                    </article>
+                  );
+                })}
               </div>
             ) : (
               <div className="empty">
@@ -502,21 +469,17 @@ export default async function Dashboard() {
                 <h3>No applications yet</h3>
 
                 <p>
-                  You haven't applied to any jobs. Explore open roles and
-                  submit your first application.
+                  You haven't applied to any jobs. Explore open roles and submit
+                  your first application.
                 </p>
 
-                <Link
-                  href="/"
-                  className="btn btn-primary"
-                >
+                <Link href="/" className="btn btn-primary">
                   Explore jobs
                 </Link>
               </div>
             )}
           </section>
         )}
-
       </main>
     </div>
   );
