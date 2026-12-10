@@ -1,3 +1,4 @@
+
 'use client';
 
 import { Suspense, useState } from 'react';
@@ -17,34 +18,46 @@ function SignupForm() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [loading, setLoading] = useState(false);
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError('');
     setMessage('');
+    setLoading(true);
 
-    const supabase = createClient();
+    try {
+      const supabase = createClient();
 
-    const { data, error } = await supabase.auth.signUp({
-      email,
-      password,
-      options: {
-        data: {
-          full_name: name,
-          role,
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+          emailRedirectTo: `${window.location.origin}/auth/callback`,
+          data: {
+            full_name: name,
+            role,
+          },
         },
-      },
-    });
+      });
 
-    if (error) {
-      setError(error.message);
-      return;
-    }
+      if (error) {
+        setError(error.message);
+        return;
+      }
 
-    if (data.session) {
-      router.push(params.get('next') || '/dashboard');
-    } else {
-      setMessage('Check your email to confirm your account, then sign in.');
+      if (data.session) {
+        router.push(params.get('next') || '/dashboard');
+        router.refresh();
+      } else {
+        setMessage(
+          'Your account was created! Please check your email and confirm your account before signing in.'
+        );
+      }
+    } catch {
+      setError('Something went wrong. Please check your connection and try again.');
+    } finally {
+      setLoading(false);
     }
   }
 
@@ -72,18 +85,27 @@ function SignupForm() {
           {error && (
             <div
               className="form-message"
+              role="alert"
               style={{ background: '#fff0ef', color: '#a33' }}
             >
               {error}
             </div>
           )}
 
-          {message && <div className="form-message">{message}</div>}
+          {message && (
+            <div className="form-message" role="status">
+              {message}
+            </div>
+          )}
 
           <form onSubmit={submit}>
             <div className="field">
               <label>I’m here as</label>
-              <select value={role} onChange={(e) => setRole(e.target.value)}>
+              <select
+                value={role}
+                onChange={(e) => setRole(e.target.value)}
+                disabled={loading}
+              >
                 <option value="candidate">Looking for a job</option>
                 <option value="organization">Hiring for my organization</option>
               </select>
@@ -96,6 +118,7 @@ function SignupForm() {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Alex Morgan"
+                disabled={loading}
               />
             </div>
 
@@ -107,6 +130,7 @@ function SignupForm() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@example.com"
+                disabled={loading}
               />
             </div>
 
@@ -119,11 +143,16 @@ function SignupForm() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="At least 8 characters"
+                disabled={loading}
               />
             </div>
 
-            <button type="submit" className="btn btn-primary full">
-              Create account
+            <button
+              type="submit"
+              className="btn btn-primary full"
+              disabled={loading}
+            >
+              {loading ? 'Creating account...' : 'Create account'}
             </button>
           </form>
 
